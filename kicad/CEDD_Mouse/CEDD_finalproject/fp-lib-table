@@ -2,5 +2,5 @@
 	(version 7)
 	(lib (name "Library") (type "KiCad") (uri "${KIPRJMOD}/Library.pretty") (options "") (descr ""))
 	(lib (name "yunggagamitin") (type "KiCad") (uri "${KIPRJMOD}/yunggagamitin.pretty") (options "") (descr ""))
-	(lib (name "XIAO_ESP32_S3") (type "KiCad") (uri "C:/Users/Rowi/Desktop/wireless-air-mouse-main/wireless-air-mouse-main/kicad/WirelessAirMouse_ESP32S3/seed xiao/XIAO_ESP32_S3") (options "") (descr ""))
+	(lib (name "XIAO_ESP32_S3") (type "KiCad") (uri "${KIPRJMOD}/yunggagamitin.pretty") (options "") (descr ""))
 )

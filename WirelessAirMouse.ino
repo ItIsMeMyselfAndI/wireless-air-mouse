@@ -23,8 +23,8 @@
 #if defined(BOARD_ESP32_S3)
   #define BOARD_NAME     "ESP32-S3 Super Mini"
   #define DEVICE_NAME    "ESP32-S3 Air Mouse"
-  #define PIN_SDA        12   // MPU-6050 SDA -> GPIO 12
-  #define PIN_SCL        11   // MPU-6050 SCL -> GPIO 11
+  #define PIN_SDA        11   // MPU-6050 SDA -> GPIO 11
+  #define PIN_SCL        12   // MPU-6050 SCL -> GPIO 12
   #define BTN_SCROLL     5    // Scroll button -> GPIO 5
   #define BTN_LEFT       6    // Left click -> GPIO 6
   #define BTN_RIGHT      7    // Right click -> GPIO 7
@@ -35,8 +35,8 @@
 #elif defined(BOARD_ESP32_C3)
   #define BOARD_NAME     "ESP32-C3 Super Mini"
   #define DEVICE_NAME    "ESP32-C3 Air Mouse"
-  #define PIN_SDA        3    // MPU-6050 SDA -> GPIO 3
-  #define PIN_SCL        2    // MPU-6050 SCL -> GPIO 2
+  #define PIN_SDA        2    // MPU-6050 SDA -> GPIO 2
+  #define PIN_SCL        3    // MPU-6050 SCL -> GPIO 3
   #define BTN_SCROLL     10   // Scroll button -> GPIO 10
   #define BTN_LEFT       20   // Left click -> GPIO 20
   #define BTN_RIGHT      21   // Right click -> GPIO 21

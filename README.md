@@ -80,8 +80,8 @@ When you toggle the board, the sketch automatically configures:
 
 | Component | ESP32-C3 Pin (Default) | ESP32-S3 Pin | Description |
 | :--- | :--- | :--- | :--- |
-| **MPU-6050 SDA** | `GPIO 3` | `GPIO 12` | I2C Data |
-| **MPU-6050 SCL** | `GPIO 2` | `GPIO 11` | I2C Clock |
+| **MPU-6050 SDA** | `GPIO 2` | `GPIO 11` | I2C Data |
+| **MPU-6050 SCL** | `GPIO 3` | `GPIO 12` | I2C Clock |
 | **MPU-6050 VDD / VLOGIC** | `3V3` | `3V3` | 3.3V Power & Logic rail |
 | **MPU-6050 GND & AD0** | `GND` | `GND` | Common Ground (AD0 pulls address to `0x68`) |
 | **Left Button (LeftSW)** | `GPIO 20` | `GPIO 6` | Push button to `GND` (Internal Pull-up) |

@@ -6,21 +6,36 @@
 #include <BleMouse.h>
 
 // ============================================================================
-// Board Selection & Pin Mapping (Default: ESP32-C3 Super Mini)
-// To switch to ESP32-S3: comment out BOARD_ESP32_C3 and uncomment BOARD_ESP32_S3
+// Board Selection & Pin Mapping (Default: Seeed Studio XIAO ESP32-S3)
+// To switch boards: comment out BOARD_XIAO_ESP32_S3 and uncomment another
 // ============================================================================
-#define BOARD_ESP32_C3
+#define BOARD_XIAO_ESP32_S3
+// #define BOARD_ESP32_C3
 // #define BOARD_ESP32_S3
 
-#if !defined(BOARD_ESP32_C3) && !defined(BOARD_ESP32_S3)
-  #if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(ARDUINO_ESP32S3_DEV)
+#if !defined(BOARD_XIAO_ESP32_S3) && !defined(BOARD_ESP32_C3) && !defined(BOARD_ESP32_S3)
+  #if defined(ARDUINO_XIAO_ESP32S3)
+    #define BOARD_XIAO_ESP32_S3
+  #elif defined(CONFIG_IDF_TARGET_ESP32S3) || defined(ARDUINO_ESP32S3_DEV)
     #define BOARD_ESP32_S3
   #else
     #define BOARD_ESP32_C3 // Default fallback
   #endif
 #endif
 
-#if defined(BOARD_ESP32_S3)
+#if defined(BOARD_XIAO_ESP32_S3)
+  #define BOARD_NAME     "Seeed Studio XIAO ESP32-S3"
+  #define DEVICE_NAME    "XIAO ESP32-S3 Air Mouse"
+  #define PIN_SDA        5    // MPU-6050 SDA -> D4 / GPIO 5
+  #define PIN_SCL        6    // MPU-6050 SCL -> D5 / GPIO 6
+  #define BTN_LEFT       4    // Left click -> D3 / GPIO 4
+  #define BTN_SCROLL     7    // Scroll button -> D8 / GPIO 7
+  #define BTN_RIGHT      8    // Right click -> D9 / GPIO 8
+  #define PIN_LED_CALIB  43   // Calibrated LED -> D6 / GPIO 43
+  #define PIN_LED_BTN    44   // Button Activity LED -> D7 / GPIO 44
+  #define LED_PIN        21   // Onboard User LED (Active-LOW) -> GPIO 21
+  #define HAS_RGB_LED    0
+#elif defined(BOARD_ESP32_S3)
   #define BOARD_NAME     "ESP32-S3 Super Mini"
   #define DEVICE_NAME    "ESP32-S3 Air Mouse"
   #define PIN_SDA        11   // MPU-6050 SDA -> GPIO 11
@@ -203,6 +218,7 @@ void wakeMPU() {
 
 void initMPU() {
   Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.setTimeOut(100); // Prevent I2C bus hang if sensor is disconnected
 
   // Wake up MPU-6050 to configure registers
   wakeMPU();
@@ -374,6 +390,8 @@ void handleButtons() {
 
 void setup() {
   Serial.begin(115200);
+  while (!Serial && millis() < 3000) delay(10); // Wait up to 3s for USB CDC monitor
+  Serial.println("Booting...");
 
   // Initialize Onboard LED
   initBoardLed();
@@ -452,6 +470,14 @@ void loop() {
       setBoardLedOff();
       sleepMPU();
       Serial.println("[POWER] Host disconnected. Sensor in sleep mode.");
+    }
+    static unsigned long lastAdvPrint = 0;
+    if (millis() - lastAdvPrint >= 5000) {
+      lastAdvPrint = millis();
+      uint8_t mac[6];
+      esp_read_mac(mac, ESP_MAC_BT);
+      Serial.printf("[BLE] Advertising as '%s' (MAC: %02X:%02X:%02X:%02X:%02X:%02X)\n",
+                    DEVICE_NAME, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }
     delay(50); // Low-power idle delay while awaiting connection
   }

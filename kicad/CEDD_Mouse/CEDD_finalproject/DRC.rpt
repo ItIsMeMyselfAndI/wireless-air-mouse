@@ -1,0 +1,22 @@
+** Drc report for CEDD_finalproject.kicad_pcb **
+** Created on 2026-12-15T01:38:57 **
+** Report includes: Errors **
+
+** Found 1 DRC violations **
+[courtyards_overlap]: Courtyards overlap
+    Rule: board setup constraints courtyard; error
+    @(41.9500 mm, 44.8607 mm): Footprint SW2
+    @(38.4500 mm, 27.0000 mm): Footprint SW1
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

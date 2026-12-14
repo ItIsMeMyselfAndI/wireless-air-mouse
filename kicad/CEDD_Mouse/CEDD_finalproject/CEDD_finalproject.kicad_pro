@@ -76,7 +76,12 @@
           "width": 0.0
         }
       ],
-      "drc_exclusions": [],
+      "drc_exclusions": [
+        [
+          "courtyards_overlap|24252567|36758638|39d8925d-2616-4ae7-a77a-0f4f5a07eb32|d06b27d7-1e62-4231-99b1-5c800da85bec",
+          ""
+        ]
+      ],
       "meta": {
         "version": 2
       },
@@ -698,7 +703,7 @@
         "uuid": "3d08c163-842a-4910-ad12-699c15e81378"
       }
     ],
-    "used_designators": "#FLG1-4,#PWR1-10,BATTERY_PLUG1,D1-4,J1-2,MCU1,MOTION_GYRO_SENSOR1,R1-4,SW1-5,SW_Push1,U1-3,XIAO_BATTER_CONNECTOR1",
+    "used_designators": "#FLG1-5,#PWR1-10,BATTERY_PLUG1,D1-4,J1-4,MCU1,MOTION_GYRO_SENSOR1,R1-4,SW1-5,SW_Push1,U1-3,XIAO_BATTER_CONNECTOR1",
     "variants": []
   },
   "sheets": [

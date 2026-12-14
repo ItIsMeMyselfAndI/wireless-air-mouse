@@ -28,11 +28,11 @@
   #define DEVICE_NAME    "XIAO ESP32-S3 Air Mouse"
   #define PIN_SDA        5    // MPU-6050 SDA -> D4 / GPIO 5
   #define PIN_SCL        6    // MPU-6050 SCL -> D5 / GPIO 6
-  #define BTN_LEFT       4    // Left click -> D3 / GPIO 4
-  #define BTN_SCROLL     7    // Scroll button -> D8 / GPIO 7
-  #define BTN_RIGHT      8    // Right click -> D9 / GPIO 8
-  #define PIN_LED_CALIB  43   // Calibrated LED -> D6 / GPIO 43
-  #define PIN_LED_BTN    44   // Button Activity LED -> D7 / GPIO 44
+  #define BTN_LEFT       3    // Left click -> D2 / GPIO 3
+  #define BTN_SCROLL     44   // Scroll button -> D7 / GPIO 44
+  #define BTN_RIGHT      4    // Right click -> D3 / GPIO 4
+  #define PIN_LED_CALIB  7    // Calibrated LED (D1) -> D8 / GPIO 7
+  #define PIN_LED_BTN    8    // Button Activity LED (D2) -> D9 / GPIO 8
   #define LED_PIN        21   // Onboard User LED (Active-LOW) -> GPIO 21
   #define HAS_RGB_LED    0
 #elif defined(BOARD_ESP32_S3)

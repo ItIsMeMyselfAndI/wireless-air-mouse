@@ -67,7 +67,7 @@
 BleMouse bleMouse(DEVICE_NAME, "Espressif", 100);
 
 // --- Sensor Calibration Offsets ---
-float gx_offset = 0.0f;
+float gy_offset = 0.0f;
 float gz_offset = 0.0f;
 float ax_offset = 0.0f;
 float ay_offset = 0.0f;
@@ -164,7 +164,7 @@ void calibrateSensors() {
 
   const int samples = 250;
   long rawAx = 0, rawAy = 0, rawAz = 0;
-  long rawGx = 0, rawGz = 0;
+  long rawGy = 0, rawGz = 0;
 
   for (int i = 0; i < samples; i++) {
     Wire.beginTransmission(MPU_ADDR);
@@ -177,8 +177,8 @@ void calibrateSensors() {
       rawAy += (int16_t)((Wire.read() << 8) | Wire.read());
       rawAz += (int16_t)((Wire.read() << 8) | Wire.read());
       Wire.read(); Wire.read(); // Skip temp
-      rawGx += (int16_t)((Wire.read() << 8) | Wire.read());
-      Wire.read(); Wire.read(); // Skip Gyro Y
+      Wire.read(); Wire.read(); // Skip Gyro X
+      rawGy += (int16_t)((Wire.read() << 8) | Wire.read());
       rawGz += (int16_t)((Wire.read() << 8) | Wire.read());
     }
     delay(4);
@@ -190,7 +190,7 @@ void calibrateSensors() {
   az_offset = (((float)rawAz / samples) - 4096.0f) / 4096.0f; // 1g on Z-axis
 
   // +/- 500 deg/s range (65.5 LSB/(deg/s))
-  gx_offset = ((float)rawGx / samples) / 65.5f;
+  gy_offset = ((float)rawGy / samples) / 65.5f;
   gz_offset = ((float)rawGz / samples) / 65.5f;
 
   Serial.println("[SUCCESS] Calibration complete.");
@@ -267,12 +267,13 @@ bool readMotion(float &pitchRate, float &yawRate) {
   int16_t rawAy = (Wire.read() << 8) | Wire.read();
   int16_t rawAz = (Wire.read() << 8) | Wire.read();
   Wire.read(); Wire.read(); // Skip temp
-  int16_t rawGx = (Wire.read() << 8) | Wire.read();
-  Wire.read(); Wire.read(); // Skip Gyro Y
+  Wire.read(); Wire.read(); // Skip Gyro X
+  int16_t rawGy = (Wire.read() << 8) | Wire.read();
   int16_t rawGz = (Wire.read() << 8) | Wire.read();
 
   // Convert raw gyro to deg/s and remove calibrated offset
-  pitchRate = ((float)rawGx / 65.5f) - gx_offset; // Vertical (Pitch)
+  // MPU rotated 90 deg CW (VCC North -> East): old +X is now +Y, +Z unchanged
+  pitchRate = ((float)rawGy / 65.5f) - gy_offset; // Vertical (Pitch)
   yawRate   = ((float)rawGz / 65.5f) - gz_offset; // Horizontal (Yaw)
 
   // Deadzone suppression

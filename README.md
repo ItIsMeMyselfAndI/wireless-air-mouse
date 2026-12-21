@@ -12,6 +12,7 @@ An inertial Bluetooth Low Energy (BLE) air mouse powered by an **ESP32** (**Seee
   - **Right Click (`SW3`):** Debounced click and hold (context menus).
   - **Scroll Mode (`SW2`):** Hold and tilt up/down to scroll (locks cursor while scrolling).
   - **Deep Sleep Gesture:** Hold **Left + Right + Scroll** and shake left/right **3 times** (horizontal yaw) to enter Stage 3 Deep Sleep immediately (both LEDs blink 3×, followed by a 3s input lockout before arming button-wake).
+  - **Recalibrate Gesture:** Hold **Left + Right + Scroll** **still** for **3 seconds** (while connected and flat) to recalibrate and update flash offsets.
 - **LED Indicators:**
   - **Left LED (`D1` / Calibrated):** Solid ON when active & calibrated; blinks in Stage 1 Rest.
   - **Right LED (`D2` / Click Activity):** Lights up on button press when active; blinks in Stage 2 Standby.
@@ -20,7 +21,7 @@ An inertial Bluetooth Low Energy (BLE) air mouse powered by an **ESP32** (**Seee
 - **3-Stage Power Management (Commercial Mouse Style):**
   - **Stage 1 — Light Sleep / Rest (`10s` idle, connected):** Drops scan rate `100 Hz → 20 Hz` and CPU to `80 MHz` (Left LED blinks) while staying connected. Wakes **instantly** on motion or click.
   - **Stage 2 — Standby / Idle (`2 min` idle, connected):** Puts MPU-6050 into **5 Hz accel-only cycle mode** (~20 µA, gyros off; Right LED blinks) while keeping BLE alive. Wakes on a **slight nudge/movement** or click.
-  - **Stage 3 — Deep Sleep (`10 min` idle connected, or `2 min` disconnected):** Blinks **both LEDs 3×**, powers down MPU-6050 (~5 µA), stops BLE, and enters **low-power Sleep** with Bluetooth OFF. Wakes on **Left, Right, or Scroll Click**, restores saved RTC calibration offsets, and reconnects BLE automatically.
+  - **Stage 3 — Deep Sleep (`10 min` idle connected, or `2 min` disconnected):** Blinks **both LEDs 3×**, powers down MPU-6050 (~5 µA), stops BLE, and enters **low-power Sleep** with Bluetooth OFF. Wakes on **Left, Right, or Scroll Click**, restores saved calibration offsets, and reconnects BLE automatically.
 
 ---
 
@@ -76,8 +77,8 @@ arduino-cli monitor -p /dev/ttyACM0 -c baudrate=115200,rts=off
 1. Power on the mouse — Bluetooth stays **OFF** in sleep mode until you click **Left, Right, or Scroll**.
 2. Once clicked, it advertises as **`XIAO ESP32-S3 Air Mouse`** (or `ESP32-C3` / `ESP32-S3 Air Mouse`).
 3. Pair via Bluetooth settings on **Windows**, **Linux**, or **Android** (enable Location on Android for BLE discovery).
-4. On first cold-boot connection, keep the mouse flat and still for ~1.5s while the onboard LED is ON; **`D1` turns solid ON** when ready.
-5. After Stage 3 Sleep, press **Left, Right, or Scroll** to wake—calibration offsets are restored automatically from RTC memory.
+4. On first-ever connection, keep the mouse flat and still for ~1.5s while the onboard LED is ON; **`D1` turns solid ON** and calibration offsets are saved permanently to internal flash (persisting across disconnects, sleep, and battery unplugs).
+5. On future reconnects, wakes, or power-ons, saved calibration offsets are restored automatically. To force a fresh calibration anytime without opening the case, lay the mouse flat and hold **Left + Right + Scroll** still for **3 seconds** while connected (or hold **Scroll + Left** when waking from sleep).
 
 ---
 

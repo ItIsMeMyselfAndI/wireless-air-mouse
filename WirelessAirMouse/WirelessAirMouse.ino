@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <Preferences.h>
 #include <esp_mac.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -66,8 +67,10 @@
 
 #define MPU_ADDR         0x68
 
-// --- BLE Mouse Instance ---
+// --- BLE Mouse Instance & NVS Storage ---
 BleMouse bleMouse(DEVICE_NAME, "Espressif", 100);
+Preferences prefs;
+bool forceRecalib = false;
 
 // --- Sensor Calibration Offsets ---
 float gy_offset = 0.0f;
@@ -129,10 +132,13 @@ const float         SHAKE_GYRO_THRESHOLD     = 100.0f; // Deg/s yaw rate per sha
 const int           SHAKE_REVERSALS_REQUIRED = 5;      // 3 back-and-forth cycles (L-R-L-R-L-R)
 const unsigned long SHAKE_TIMEOUT_MS         = 1200;   // Max gap between swings before reset
 const unsigned long DEEP_SLEEP_LOCKOUT_MS    = 3000;   // 3s input ignore before arming wake interrupt
+const unsigned long HOLD_RECALIB_MS          = 3000;   // Hold all 3 buttons still for 3s to recalibrate
 
 int           shakeDir       = 0;
 int           shakeReversals = 0;
 unsigned long lastShakeTime  = 0;
+unsigned long allHeldStartMs = 0;
+bool          recalibDoneInHold = false;
 
 // --- Button Debounce Structure & Instances ---
 const unsigned long DEBOUNCE_DELAY_MS = 30;
@@ -241,17 +247,47 @@ void calibrateSensors() {
   gy_offset = ((float)rawGy / samples) / 65.5f;
   gz_offset = ((float)rawGz / samples) / 65.5f;
 
-  // Save offsets in RTC memory so wake-from-sleep doesn't need flat-table recalibration
+  // Save offsets in RTC memory and NVS flash so calibration persists across
+  // disconnects, sleep, and battery unplug/power-off
   rtcGyOffset   = gy_offset;
   rtcGzOffset   = gz_offset;
   rtcCalibMagic = CALIB_MAGIC;
 
-  Serial.println("[SUCCESS] Calibration complete.");
+  prefs.begin("airmouse", false);
+  prefs.putUInt("magic", CALIB_MAGIC);
+  prefs.putFloat("gy_off", gy_offset);
+  prefs.putFloat("gz_off", gz_offset);
+  prefs.end();
+
+  Serial.println("[SUCCESS] Calibration complete (saved to flash).");
 
   // Permanently turn ON Calibrated LED
   digitalWrite(PIN_LED_CALIB, HIGH);
 
   setBoardLedCalibrated();
+}
+
+bool loadCalibration() {
+  if (rtcCalibMagic == CALIB_MAGIC) {
+    gy_offset = rtcGyOffset;
+    gz_offset = rtcGzOffset;
+    return true;
+  }
+
+  prefs.begin("airmouse", true);
+  uint32_t magic = prefs.getUInt("magic", 0);
+  if (magic == CALIB_MAGIC) {
+    gy_offset = prefs.getFloat("gy_off", 0.0f);
+    gz_offset = prefs.getFloat("gz_off", 0.0f);
+    prefs.end();
+
+    rtcGyOffset   = gy_offset;
+    rtcGzOffset   = gz_offset;
+    rtcCalibMagic = CALIB_MAGIC;
+    return true;
+  }
+  prefs.end();
+  return false;
 }
 
 void sleepMPU() {
@@ -552,13 +588,40 @@ void triggerGestureDeepSleep() {
   enterDeepSleep(true);
 }
 
-bool checkSleepGesture(float yawRate) {
+bool checkSleepGesture(float pitchRate, float yawRate) {
   bool allThreeHeld = (btnLeft.stableState == LOW) &&
                       (btnRight.stableState == LOW) &&
                       (btnScroll.stableState == LOW);
   unsigned long now = millis();
 
-  if (!allThreeHeld || (shakeDir != 0 && (now - lastShakeTime) > SHAKE_TIMEOUT_MS)) {
+  if (!allThreeHeld) {
+    shakeDir = 0;
+    shakeReversals = 0;
+    allHeldStartMs = 0;
+    recalibDoneInHold = false;
+    return false;
+  }
+
+  // Require zero motion (both pitch & yaw within deadzone) for the full 3s hold
+  if (fabs(pitchRate) > 0.0f || fabs(yawRate) > 0.0f) {
+    allHeldStartMs = now;
+  } else if (!recalibDoneInHold && shakeReversals == 0 && (now - allHeldStartMs) >= HOLD_RECALIB_MS) {
+    recalibDoneInHold = true;
+    bleMouse.release(MOUSE_LEFT);
+    bleMouse.release(MOUSE_RIGHT);
+    Serial.println("[CALIB] 3-button still hold detected. Recalibrating...");
+    calibrateSensors();
+    smoothX = 0.0f;
+    smoothY = 0.0f;
+    scrollAccumulator = 0.0f;
+    return true;
+  }
+
+  if (allHeldStartMs == 0) {
+    allHeldStartMs = now;
+  }
+
+  if (shakeDir != 0 && (now - lastShakeTime) > SHAKE_TIMEOUT_MS) {
     shakeDir = 0;
     shakeReversals = 0;
     return false;
@@ -591,7 +654,7 @@ void handleMotion(bool isScrollMode) {
   float pitch = 0.0f, yaw = 0.0f;
   if (!readMotion(pitch, yaw)) return;
 
-  if (checkSleepGesture(yaw)) return;
+  if (checkSleepGesture(pitch, yaw)) return;
 
   if (fabs(pitch) > 0.0f || fabs(yaw) > 0.0f) {
     wakeToActive();
@@ -709,6 +772,12 @@ void setup() {
     Serial.println("[POWER] Button clicked! Turning on Bluetooth...");
   }
 
+  // Holding Scroll + Left together on wake/boot forces a fresh calibration
+  if (digitalRead(BTN_SCROLL) == LOW && digitalRead(BTN_LEFT) == LOW) {
+    forceRecalib = true;
+    Serial.println("[CALIB] Force recalibration requested.");
+  }
+
   btnLeft.lastReading   = btnLeft.stableState   = digitalRead(btnLeft.pin);
   btnRight.lastReading  = btnRight.stableState  = digitalRead(btnRight.pin);
   btnScroll.lastReading = btnScroll.stableState = digitalRead(btnScroll.pin);
@@ -753,12 +822,11 @@ void loop() {
   if (bleMouse.isConnected()) {
     if (!isCalibrated) {
       wakeMPU();
-      if (wokeFromSleep && rtcCalibMagic == CALIB_MAGIC) {
-        gy_offset = rtcGyOffset;
-        gz_offset = rtcGzOffset;
+      if (!forceRecalib && loadCalibration()) {
         digitalWrite(PIN_LED_CALIB, HIGH);
-        Serial.println("[BLE] Reconnected after Deep Sleep. Restored calibration offsets.");
+        Serial.println("[CALIB] Restored saved calibration offsets from flash.");
       } else {
+        forceRecalib = false;
         Serial.println("[BLE] Host connected. Waking sensor and calibrating...");
         calibrateSensors();
       }

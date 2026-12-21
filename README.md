@@ -20,7 +20,7 @@ An inertial Bluetooth Low Energy (BLE) air mouse powered by an **ESP32** (**Seee
 - **3-Stage Power Management (Commercial Mouse Style):**
   - **Stage 1 — Light Sleep / Rest (`10s` idle, connected):** Drops scan rate `100 Hz → 20 Hz` and CPU to `80 MHz` (Left LED blinks) while staying connected. Wakes **instantly** on motion or click.
   - **Stage 2 — Standby / Idle (`2 min` idle, connected):** Puts MPU-6050 into **5 Hz accel-only cycle mode** (~20 µA, gyros off; Right LED blinks) while keeping BLE alive. Wakes on a **slight nudge/movement** or click.
-  - **Stage 3 — Deep Sleep (`10 min` idle connected, or `2 min` disconnected):** Blinks **both LEDs 3×**, powers down MPU-6050 (~5 µA), stops BLE, and enters **ESP32 Deep Sleep** (~14 µA). Wakes on **Left or Right Click**, restores saved RTC calibration offsets, and reconnects BLE automatically.
+  - **Stage 3 — Deep Sleep (`10 min` idle connected, or `2 min` disconnected):** Blinks **both LEDs 3×**, powers down MPU-6050 (~5 µA), stops BLE, and enters **low-power Sleep** with Bluetooth OFF. Wakes on **Left, Right, or Scroll Click**, restores saved RTC calibration offsets, and reconnects BLE automatically.
 
 ---
 
@@ -38,9 +38,9 @@ Default target in [WirelessAirMouse/WirelessAirMouse.ino](WirelessAirMouse/Wirel
 
 | Function | XIAO ESP32-S3 (Default) | ESP32-C3 Super Mini | ESP32-S3 Super Mini | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Left Click (`SW1`)** | `D2` (`GPIO 3`) | `GPIO 20` | `GPIO 6` | Switch to `GND` (`INPUT_PULLUP`); Deep Sleep wake |
-| **Right Click (`SW3`)** | `D3` (`GPIO 4`) | `GPIO 21` | `GPIO 7` | Switch to `GND` (`INPUT_PULLUP`); Deep Sleep wake |
-| **Scroll (`SW2`)** | `D7` (`GPIO 44`) | `GPIO 10` | `GPIO 5` | Switch to `GND` (`INPUT_PULLUP`) |
+| **Left Click (`SW1`)** | `D2` (`GPIO 3`) | `GPIO 20` | `GPIO 6` | Switch to `GND` (`INPUT_PULLUP`); Sleep wake |
+| **Right Click (`SW3`)** | `D3` (`GPIO 4`) | `GPIO 21` | `GPIO 7` | Switch to `GND` (`INPUT_PULLUP`); Sleep wake |
+| **Scroll (`SW2`)** | `D7` (`GPIO 44`) | `GPIO 10` | `GPIO 5` | Switch to `GND` (`INPUT_PULLUP`); Sleep wake |
 | **MPU-6050 SDA** | `D4` (`GPIO 5`) | `GPIO 2` | `GPIO 11` | I2C Data |
 | **MPU-6050 SCL** | `D5` (`GPIO 6`) | `GPIO 3` | `GPIO 12` | I2C Clock |
 | **MPU-6050 VCC / GND** | `3V3` / `GND` | `3V3` / `GND` | `3V3` / `GND` | `AD0` floating/GND → address `0x68` |
@@ -73,10 +73,11 @@ arduino-cli monitor -p /dev/ttyACM0 -c baudrate=115200,rts=off
 
 ## Pairing & Calibration
 
-1. Power on the mouse — it advertises as **`XIAO ESP32-S3 Air Mouse`** (or `ESP32-C3` / `ESP32-S3 Air Mouse`).
-2. Pair via Bluetooth settings on **Windows**, **Linux**, or **Android** (enable Location on Android for BLE discovery).
-3. On first cold-boot connection, keep the mouse flat and still for ~1.5s while the onboard LED is ON; **`D1` turns solid ON** when ready.
-4. After Deep Sleep, press **Left or Right Click** to wake—calibration offsets are restored automatically from RTC memory.
+1. Power on the mouse — Bluetooth stays **OFF** in sleep mode until you click **Left, Right, or Scroll**.
+2. Once clicked, it advertises as **`XIAO ESP32-S3 Air Mouse`** (or `ESP32-C3` / `ESP32-S3 Air Mouse`).
+3. Pair via Bluetooth settings on **Windows**, **Linux**, or **Android** (enable Location on Android for BLE discovery).
+4. On first cold-boot connection, keep the mouse flat and still for ~1.5s while the onboard LED is ON; **`D1` turns solid ON** when ready.
+5. After Stage 3 Sleep, press **Left, Right, or Scroll** to wake—calibration offsets are restored automatically from RTC memory.
 
 ---
 

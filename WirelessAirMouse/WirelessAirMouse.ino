@@ -3,7 +3,7 @@
 #include <esp_mac.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
-#include <driver/rtc_io.h>
+#include <driver/gpio.h>
 #define USE_NIMBLE
 #include <NimBLEDevice.h>
 #include <BleMouse.h>
@@ -81,7 +81,9 @@ float az_offset = 0.0f;
 RTC_DATA_ATTR uint32_t rtcCalibMagic = 0;
 RTC_DATA_ATTR float    rtcGyOffset   = 0.0f;
 RTC_DATA_ATTR float    rtcGzOffset   = 0.0f;
+RTC_DATA_ATTR uint32_t rtcWakeMagic  = 0;
 const uint32_t CALIB_MAGIC = 0xA1B2C3D4;
+const uint32_t WAKE_MAGIC  = 0xCAFE1234;
 
 // --- 3-Stage Power Management Parameters ---
 // Stage 1 (Rest):     10s idle -> 20Hz poll, 80MHz CPU, BLE connected (instant motion wake)
@@ -367,9 +369,45 @@ void enterStandbyMode() {
   Serial.println("[POWER] Stage 2: Standby mode (MPU 5Hz accel-only, Right LED blinking).");
 }
 
+void waitForButtonWake(bool waitCooldown) {
+  if (waitCooldown) {
+    // Ignore inputs for 3s so lingering shakes/holds don't immediately re-wake the mouse
+    delay(DEEP_SLEEP_LOCKOUT_MS);
+  }
+
+  // Wait until all 3 buttons are released before arming LOW-level wake
+  while (digitalRead(BTN_LEFT) == LOW ||
+         digitalRead(BTN_RIGHT) == LOW ||
+         digitalRead(BTN_SCROLL) == LOW) {
+    delay(20);
+  }
+  delay(50); // Debounce release
+
+  const uint8_t wakePins[3] = { BTN_LEFT, BTN_RIGHT, BTN_SCROLL };
+  for (int i = 0; i < 3; i++) {
+    gpio_wakeup_enable((gpio_num_t)wakePins[i], GPIO_INTR_LOW_LEVEL);
+  }
+  esp_sleep_enable_gpio_wakeup();
+
+  // Stay asleep with BLE OFF until Left, Right, or Scroll is actually clicked
+  while (true) {
+    esp_light_sleep_start();
+    if (digitalRead(BTN_LEFT) == LOW ||
+        digitalRead(BTN_RIGHT) == LOW ||
+        digitalRead(BTN_SCROLL) == LOW) {
+      break;
+    }
+  }
+
+  for (int i = 0; i < 3; i++) {
+    gpio_wakeup_disable((gpio_num_t)wakePins[i]);
+  }
+  delay(50); // Debounce wake click
+}
+
 void enterDeepSleep(bool waitCooldown = false) {
   isEnteringDeepSleep = true;
-  Serial.println("[POWER] Stage 3: Deep Sleep (both LEDs blink 3x, click Left/Right to wake)...");
+  Serial.println("[POWER] Stage 3: Sleep (both LEDs blink 3x, BLE OFF, click Left/Right/Scroll to wake)...");
   Serial.flush();
 
   // Stage 3 indicator: blink both Left (D1) and Right (D2) LEDs 3 times before powering down
@@ -399,47 +437,11 @@ void enterDeepSleep(bool waitCooldown = false) {
   NimBLEDevice::deinit(false);
   delay(20);
 
-  if (waitCooldown) {
-    // Ignore inputs for 3s so lingering shakes/holds don't immediately re-wake the mouse
-    delay(DEEP_SLEEP_LOCKOUT_MS);
-    while (digitalRead(BTN_LEFT) == LOW || digitalRead(BTN_RIGHT) == LOW) {
-      delay(20);
-    }
-    delay(50); // Debounce release before arming EXT1 interrupt
-  }
+  waitForButtonWake(waitCooldown);
 
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  // Enable EXT1 wake on any RTC-capable button (GPIO 0..21) pressed LOW
-  const uint8_t wakeCandidates[3] = { BTN_LEFT, BTN_RIGHT, BTN_SCROLL };
-  uint64_t ext1Mask = 0;
-  for (int i = 0; i < 3; i++) {
-    uint8_t pin = wakeCandidates[i];
-    if (pin <= 21 && digitalRead(pin) == HIGH) {
-      rtc_gpio_init((gpio_num_t)pin);
-      rtc_gpio_set_direction((gpio_num_t)pin, RTC_GPIO_MODE_INPUT_ONLY);
-      rtc_gpio_pullup_en((gpio_num_t)pin);
-      rtc_gpio_pulldown_dis((gpio_num_t)pin);
-      ext1Mask |= (1ULL << pin);
-    }
-  }
-  if (ext1Mask != 0) {
-    esp_sleep_enable_ext1_wakeup(ext1Mask, ESP_EXT1_WAKEUP_ANY_LOW);
-  }
-#elif defined(CONFIG_IDF_TARGET_ESP32C3)
-  const uint8_t wakeCandidates[3] = { BTN_LEFT, BTN_RIGHT, BTN_SCROLL };
-  uint64_t gpioMask = 0;
-  for (int i = 0; i < 3; i++) {
-    uint8_t pin = wakeCandidates[i];
-    if (pin <= 5 && digitalRead(pin) == HIGH) {
-      gpioMask |= (1ULL << pin);
-    }
-  }
-  if (gpioMask != 0) {
-    esp_deep_sleep_enable_gpio_wakeup(gpioMask, ESP_GPIO_WAKEUP_GPIO_LOW);
-  }
-#endif
-
-  esp_deep_sleep_start();
+  // Restart cleanly so NimBLE initializes fresh when woken by a button click
+  rtcWakeMagic = WAKE_MAGIC;
+  ESP.restart();
 }
 
 void initMPU() {
@@ -673,25 +675,15 @@ void handleButtons() {
 
 void setup() {
   activeCpuMhz = getCpuFrequencyMhz();
-  esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
-  wokeFromSleep = (wakeCause == ESP_SLEEP_WAKEUP_EXT1 || wakeCause == ESP_SLEEP_WAKEUP_GPIO);
+  wokeFromSleep = (esp_reset_reason() == ESP_RST_SW && rtcWakeMagic == WAKE_MAGIC);
+  rtcWakeMagic = 0; // Consume flag so next power-on/reset starts with BLE off
 
   Serial.begin(115200);
-  // Skip USB wait when waking from Deep Sleep for fast BLE reconnect
+  // Skip USB wait when waking from sleep for fast BLE reconnect
   if (!wokeFromSleep) {
     while (!Serial && millis() < 3000) delay(10); // Wait up to 3s for USB CDC monitor
   }
-  Serial.println(wokeFromSleep ? "Waking from Deep Sleep..." : "Booting...");
-
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  // Release RTC GPIO hold/mux on wake pins so digitalRead() works normally
-  const uint8_t wakeCandidates[3] = { BTN_LEFT, BTN_RIGHT, BTN_SCROLL };
-  for (int i = 0; i < 3; i++) {
-    if (wakeCandidates[i] <= 21) {
-      rtc_gpio_deinit((gpio_num_t)wakeCandidates[i]);
-    }
-  }
-#endif
+  Serial.println(wokeFromSleep ? "Waking from sleep..." : "Booting...");
 
   // Initialize Onboard LED
   initBoardLed();
@@ -707,11 +699,19 @@ void setup() {
   pinMode(btnRight.pin, INPUT_PULLUP);
   pinMode(btnScroll.pin, INPUT_PULLUP);
 
+  initMPU();
+
+  // On cold boot / power-on, keep BLE OFF until user clicks Left, Right, or Scroll
+  if (!wokeFromSleep) {
+    Serial.println("[POWER] Powered on with BLE OFF. Click Left, Right, or Scroll to turn on Bluetooth.");
+    Serial.flush();
+    waitForButtonWake(false);
+    Serial.println("[POWER] Button clicked! Turning on Bluetooth...");
+  }
+
   btnLeft.lastReading   = btnLeft.stableState   = digitalRead(btnLeft.pin);
   btnRight.lastReading  = btnRight.stableState  = digitalRead(btnRight.pin);
   btnScroll.lastReading = btnScroll.stableState = digitalRead(btnScroll.pin);
-
-  initMPU();
 
   bleMouse.begin();
 

@@ -411,7 +411,7 @@ void waitForButtonWake(bool waitCooldown) {
     delay(DEEP_SLEEP_LOCKOUT_MS);
   }
 
-  // Wait until all 3 buttons are released before arming LOW-level wake
+  // Wait until all 3 buttons are released before arming wake
   while (digitalRead(BTN_LEFT) == LOW ||
          digitalRead(BTN_RIGHT) == LOW ||
          digitalRead(BTN_SCROLL) == LOW) {
@@ -425,10 +425,23 @@ void waitForButtonWake(bool waitCooldown) {
   }
   esp_sleep_enable_gpio_wakeup();
 
-  // Stay asleep with BLE OFF until Left, Right, or Scroll is actually clicked
+  // Stay asleep with BLE OFF until Left, Right, or Scroll is clicked.
+  // Keep USB Serial alive when plugged into a host; use light sleep + 150ms fallback on battery.
+  unsigned long lastWaitLog = 0;
   while (true) {
-    esp_light_sleep_start();
-    if (digitalRead(BTN_LEFT) == LOW ||
+    if (Serial) {
+      if (millis() - lastWaitLog >= 2000) {
+        lastWaitLog = millis();
+        Serial.printf("[POWER] Waiting for click to start BLE (L=%d R=%d S=%d)...\n",
+                      digitalRead(BTN_LEFT), digitalRead(BTN_RIGHT), digitalRead(BTN_SCROLL));
+      }
+      delay(30);
+    } else {
+      esp_sleep_enable_timer_wakeup(150000); // 150ms safety fallback so it can never hang
+      esp_light_sleep_start();
+    }
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO ||
+        digitalRead(BTN_LEFT) == LOW ||
         digitalRead(BTN_RIGHT) == LOW ||
         digitalRead(BTN_SCROLL) == LOW) {
       break;
@@ -737,6 +750,15 @@ void handleButtons() {
 // ============================================================================
 
 void setup() {
+  // Visual proof-of-boot: quick 2x flash on Left LED (D1) before Serial/BLE init
+  pinMode(PIN_LED_CALIB, OUTPUT);
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(PIN_LED_CALIB, HIGH);
+    delay(60);
+    digitalWrite(PIN_LED_CALIB, LOW);
+    delay(60);
+  }
+
   activeCpuMhz = getCpuFrequencyMhz();
   wokeFromSleep = (esp_reset_reason() == ESP_RST_SW && rtcWakeMagic == WAKE_MAGIC);
   rtcWakeMagic = 0; // Consume flag so next power-on/reset starts with BLE off
@@ -766,6 +788,8 @@ void setup() {
 
   // On cold boot / power-on, keep BLE OFF until user clicks Left, Right, or Scroll
   if (!wokeFromSleep) {
+    Serial.printf("[POWER] Boot buttons (1=HIGH, 0=LOW): L=%d R=%d S=%d\n",
+                  digitalRead(BTN_LEFT), digitalRead(BTN_RIGHT), digitalRead(BTN_SCROLL));
     Serial.println("[POWER] Powered on with BLE OFF. Click Left, Right, or Scroll to turn on Bluetooth.");
     Serial.flush();
     waitForButtonWake(false);

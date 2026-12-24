@@ -88,7 +88,14 @@ arduino-cli monitor -p /dev/ttyACM0 -c baudrate=115200,rts=off
 - **KiCad Project:** [kicad/CEDD_Mouse/CEDD_finalproject](kicad/CEDD_Mouse/CEDD_finalproject)
 - **Pin Health Diagnostic Sketch:** [XiaoPinHealthTest/XiaoPinHealthTest.ino](XiaoPinHealthTest/XiaoPinHealthTest.ino)
 
+#### Schematic
 ![Wireless Air Mouse XIAO ESP32-S3 Schematic](public/schematic_xiao_s3.png)
+
+#### 3D PCB Render
+
+| Front | Back |
+| :---: | :---: |
+| ![Wireless Air Mouse XIAO ESP32-S3 PCB Front](public/pcb_3d_xiao_s3_front.png) | ![Wireless Air Mouse XIAO ESP32-S3 PCB Back](public/pcb_3d_xiao_s3_back.png) |
 
 ### Earlier Super Mini Prototypes
 

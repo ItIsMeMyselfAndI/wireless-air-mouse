@@ -344,6 +344,12 @@ void enterMPULowPowerMotionMode() {
   Wire.endTransmission();
 }
 
+bool isLinkEncrypted() {
+  NimBLEServer* pServer = NimBLEDevice::getServer();
+  if (!pServer || pServer->getConnectedCount() == 0) return false;
+  return pServer->getPeerInfo(0).isEncrypted();
+}
+
 void updateSleepBlink() {
   bool pulseOn = (millis() % 1000) < 200; // 200ms blink every 1s
   if (powerState == POWER_REST) {
@@ -363,7 +369,6 @@ void wakeToActive() {
 
   PowerState prev = powerState;
   powerState = POWER_ACTIVE;
-  setCpuFrequencyMhz(activeCpuMhz);
 
   if (prev == POWER_STANDBY) {
     wakeMPU();
@@ -386,8 +391,7 @@ void enterRestMode() {
   powerState = POWER_REST;
   digitalWrite(PIN_LED_BTN, LOW);
   setBoardLedOff();
-  setCpuFrequencyMhz(80); // Lower CPU speed while keeping BLE responsive
-  Serial.println("[POWER] Stage 1: Rest mode (20Hz scan, 80MHz, Left LED blinking).");
+  Serial.println("[POWER] Stage 1: Rest mode (20Hz scan, Left LED blinking).");
 }
 
 void enterStandbyMode() {
@@ -396,7 +400,6 @@ void enterStandbyMode() {
   digitalWrite(PIN_LED_CALIB, LOW);
   digitalWrite(PIN_LED_BTN, LOW);
   setBoardLedOff();
-  setCpuFrequencyMhz(80);
 
   // Switch MPU-6050 to 5 Hz accel-only cycle mode (gyros off, ~20 uA)
   enterMPULowPowerMotionMode();
@@ -615,8 +618,8 @@ bool checkSleepGesture(float pitchRate, float yawRate) {
     return false;
   }
 
-  // Require zero motion (both pitch & yaw within deadzone) for the full 3s hold
-  if (fabs(pitchRate) > 0.0f || fabs(yawRate) > 0.0f) {
+  // Require the mouse to be steady (< 25 deg/s, allowing for uncalibrated drift) for 3s
+  if (fabs(pitchRate) > 25.0f || fabs(yawRate) > 25.0f) {
     allHeldStartMs = now;
   } else if (!recalibDoneInHold && shakeReversals == 0 && (now - allHeldStartMs) >= HOLD_RECALIB_MS) {
     recalibDoneInHold = true;
@@ -807,6 +810,7 @@ void setup() {
   btnScroll.lastReading = btnScroll.stableState = digitalRead(btnScroll.pin);
 
   bleMouse.begin();
+  NimBLEDevice::setPower(ESP_PWR_LVL_P9); // Max TX power (+9 dBm) for stable BLE link
 
   // Explicitly configure advertising payload for Windows 11 & Android discovery
   NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
@@ -845,6 +849,14 @@ void setup() {
 void loop() {
   if (bleMouse.isConnected()) {
     if (!isCalibrated) {
+      // Wait for host (especially Windows 10/11) to finish BLE encryption/pairing
+      // before sending HID reports or lighting D1 solid
+      if (!isLinkEncrypted()) {
+        digitalWrite(PIN_LED_CALIB, (millis() % 400) < 200 ? HIGH : LOW);
+        delay(20);
+        return;
+      }
+
       wakeMPU();
       if (!forceRecalib && loadCalibration()) {
         digitalWrite(PIN_LED_CALIB, HIGH);
@@ -912,7 +924,6 @@ void loop() {
       // Host disconnected: put sensor to sleep and turn off indicators
       isCalibrated = false;
       powerState = POWER_ACTIVE;
-      setCpuFrequencyMhz(activeCpuMhz);
       digitalWrite(PIN_LED_CALIB, LOW);
       digitalWrite(PIN_LED_BTN, LOW);
       setBoardLedOff();
